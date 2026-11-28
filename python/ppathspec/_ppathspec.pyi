@@ -1,0 +1,29 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import final
+
+class GitIgnorePatternError(ValueError): ...
+
+@final
+class GitIgnoreMatcher:
+    def __new__(cls, lines: Sequence[str], errors: str | None = None) -> GitIgnoreMatcher: ...
+    def match_normalized(self, norm_file: str) -> tuple[bool | None, int | None]: ...
+    def match_file(self, file: str | bytes | bytearray, separators: Sequence[str] | None = None) -> bool: ...
+    def check_file(
+        self, file: str | bytes | bytearray, separators: Sequence[str] | None = None
+    ) -> tuple[bool | None, int | None]: ...
+    def match_files_list(
+        self, files: Sequence[str], separators: Sequence[str] | None = None, negate: bool = False
+    ) -> list[str]: ...
+    def __len__(self) -> int: ...
+
+def normalize_file_rs(file: str | bytes | bytearray, separators: Sequence[str] | None = None) -> str: ...
+def validate_gitignore_pattern(pattern: str, errors: str | None = None) -> bool | None: ...
+
+__all__ = [
+    "GitIgnoreMatcher",
+    "GitIgnorePatternError",
+    "normalize_file_rs",
+    "validate_gitignore_pattern",
+]
