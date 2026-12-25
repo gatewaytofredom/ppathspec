@@ -29,6 +29,15 @@ def _to_str_line(line: str | bytes) -> str:
     raise TypeError(f"pattern:{line!r} is not a str or bytes.")
 
 
+def _is_native(pattern: Any) -> bool:
+    """Whether the Rust matcher, compiled from the pattern's text, matches the same as the object."""
+    return (
+        isinstance(pattern, GitIgnoreSpecPattern)
+        and isinstance(pattern.pattern, str)
+        and type(pattern).match_file is GitIgnoreSpecPattern.match_file
+    )
+
+
 class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
     """Gitignore-compatible PathSpec accelerated by Rust + SIMD."""
 
@@ -46,20 +55,21 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
             self._lines: list[str] | None = _lines
             self._patterns_cache: Sequence[GitIgnoreSpecPattern] | None = None
             self._reversed_patterns = []
+            self._native = True
         else:
-            use_patterns = patterns if isinstance(patterns, Sequence) else list(patterns)
-            lines = [str(p) for p in use_patterns]
-            try:
-                matcher: GitIgnoreMatcher | None = GitIgnoreMatcher(lines)
-            except ValueError:
-                matcher = None
             self._backend_name = backend or "best"
-            self._matcher = matcher
-            self._lines = lines
-            self._patterns_cache = use_patterns
-            self._reversed_patterns = [
-                (i, p) for i, p in reversed(list(enumerate(use_patterns))) if p.include is not None
-            ]
+            self._compile(patterns if isinstance(patterns, Sequence) else list(patterns))
+
+    def _compile(self, patterns: Sequence[GitIgnoreSpecPattern]) -> None:
+        """Rebuild every piece of state that is derived from a sequence of pattern objects."""
+        self._patterns_cache = patterns
+        self._lines = [str(p) for p in patterns]
+        try:
+            self._matcher = GitIgnoreMatcher(self._lines)
+        except ValueError:
+            self._matcher = None
+        self._native = all(_is_native(p) for p in patterns)
+        self._reversed_patterns = [(i, p) for i, p in reversed(list(enumerate(patterns))) if p.include is not None]
 
     @property
     def patterns(self) -> Sequence[GitIgnoreSpecPattern]:
@@ -70,12 +80,15 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
 
     @patterns.setter
     def patterns(self, value: Sequence[GitIgnoreSpecPattern]) -> None:
-        self._patterns_cache = value
-        self._lines = [str(p) for p in value]
-        try:
-            self._matcher = GitIgnoreMatcher(self._lines)
-        except ValueError:
-            self._matcher = None
+        self._compile(value)
+
+    def _match_norm(self, norm_file: str) -> tuple[bool | None, int | None]:
+        # `check_files` and `check_tree_files` come through here. A spec built by `from_lines` has no
+        # pattern objects to walk, and walking them would not apply gitignore precedence.
+        matcher = self._matcher
+        if matcher is not None and self._native:
+            return matcher.match_normalized(norm_file)
+        return super()._match_norm(norm_file)
 
     def __len__(self) -> int:
         if self._lines is not None:
@@ -92,7 +105,8 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
         return NotImplemented
 
     def __add__(self: Self, other: PathSpec[Any]) -> Self:
-        if isinstance(other, GitIgnoreSpec) and self._lines is not None and other._lines is not None:
+        if isinstance(other, GitIgnoreSpec) and self._native and other._native:
+            assert self._lines is not None and other._lines is not None
             combined = [*self._lines, *other._lines]
             return self.__class__(
                 (),
@@ -105,11 +119,13 @@ class GitIgnoreSpec(PathSpec[GitIgnoreSpecPattern]):
         return NotImplemented
 
     def __iadd__(self: Self, other: PathSpec[Any]) -> Self:
-        if isinstance(other, GitIgnoreSpec) and self._lines is not None and other._lines is not None:
+        if isinstance(other, GitIgnoreSpec) and self._native and other._native:
+            assert self._lines is not None and other._lines is not None
             combined = [*self._lines, *other._lines]
             self._lines = combined
             self._matcher = GitIgnoreMatcher(combined)
             self._patterns_cache = None
+            self._reversed_patterns = []
             return self
         if isinstance(other, PathSpec):
             patterns = [*self.patterns, *other.patterns]
