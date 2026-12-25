@@ -27,13 +27,13 @@ list(spec.match_files(["src/main.py", "build/out.o", "build/keep.txt"]))  # ["bu
 
 ## Performance
 
-Version 0.1.1 against `pathspec` 1.1.1, on a 31-rule `.gitignore` and 2,000 file paths (Python 3.12, median of 7 runs of `benchmarks/bench.py`):
+Version 0.1.1 against `pathspec` 1.1.1, on a 31-rule `.gitignore` and 2,000 file paths (Python 3.12, median of repeated runs of `benchmarks/bench.py`):
 
 | Workload | `pathspec` (x86-64) | `ppathspec` (x86-64, i5-12400) | `pathspec` (M4) | `ppathspec` (Apple M4) |
 |---|---:|---:|---:|---:|
-| Compile 31 rules (x200) | 21.04 ms | **1.53 ms** (13.8x) | 11.85 ms | **1.24 ms** (9.6x) |
-| `match_file` (2,000 paths) | 12.14 ms | **1.50 ms** (8.1x) | 7.59 ms | **1.05 ms** (7.2x) |
-| `match_files` (2,000 paths) | 11.83 ms | **1.41 ms** (8.4x) | 7.57 ms | **0.97 ms** (7.8x) |
+| Compile 31 rules (x200) | 22.14 ms | **1.57 ms** (14.1x) | 12.13 ms | **1.29 ms** (9.4x) |
+| `match_file` (2,000 paths) | 11.88 ms | **1.57 ms** (7.6x) | 7.78 ms | **1.11 ms** (7.0x) |
+| `match_files` (2,000 paths) | 11.85 ms | **1.47 ms** (8.1x) | 7.76 ms | **1.02 ms** (7.6x) |
 
 [BENCHMARKS.md](https://github.com/gatewaytofredom/ppathspec/blob/main/BENCHMARKS.md) has the figures for every version.
 
