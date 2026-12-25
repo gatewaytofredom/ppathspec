@@ -249,7 +249,66 @@ pub struct MatchOutcome {
     pub is_self: bool,
 }
 
+/// How a pattern matched a path. Git, and `pathspec.GitIgnoreSpec`, rank a pattern that matches
+/// the path itself above one that only matches it as a directory, whatever their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchRank {
+    Directory,
+    Path,
+}
+
 impl CompiledPattern {
+    /// Rank this pattern's match against a path, or `None` if it does not match.
+    pub fn rank(&self, path_segs: &[&str], has_trailing_slash: bool) -> Option<MatchRank> {
+        let outcome = self.match_segments(path_segs, has_trailing_slash);
+        if !outcome.is_self && !outcome.is_ancestor {
+            return None;
+        }
+        Some(match &self.kind {
+            // `*` and `**` match the path itself.
+            Some(PatternKind::MatchAll) => MatchRank::Path,
+            // A trailing slash (`dir/`, `!dir/`, `**/`) always names a directory.
+            Some(PatternKind::MatchAllDirs) => MatchRank::Directory,
+            Some(PatternKind::Segments {
+                is_dir_pattern: true,
+                ..
+            }) => MatchRank::Directory,
+            // `dir/**` is about what is inside `dir`.
+            Some(PatternKind::Segments {
+                ends_with_globstar: true,
+                ..
+            }) => MatchRank::Path,
+            // `name` matched the path itself, unless the path is written as a directory.
+            _ if outcome.is_self && !has_trailing_slash => MatchRank::Path,
+            _ => MatchRank::Directory,
+        })
+    }
+
+    /// Whether `rank` would be `MatchRank::Path`. Much cheaper than `rank`, because it never tries
+    /// the path's parent directories.
+    pub fn matches_path(&self, path_segs: &[&str], has_trailing_slash: bool) -> bool {
+        match &self.kind {
+            Some(PatternKind::MatchAll) => !path_segs.is_empty(),
+            Some(PatternKind::Segments {
+                segments,
+                is_dir_pattern: false,
+                ends_with_globstar,
+                ..
+            }) => {
+                if *ends_with_globstar {
+                    match_prefix_for_trailing_globstar(
+                        &segments[..segments.len() - 1],
+                        path_segs,
+                        has_trailing_slash,
+                    )
+                } else {
+                    !has_trailing_slash && match_exact_segments(segments, path_segs)
+                }
+            }
+            _ => false,
+        }
+    }
+
     /// Evaluate this pattern against a normalized path split into `path_segs` and `has_trailing_slash`.
     pub fn match_segments(&self, path_segs: &[&str], has_trailing_slash: bool) -> MatchOutcome {
         let Some(kind) = &self.kind else {
@@ -350,6 +409,15 @@ fn match_prefix_for_trailing_globstar(
 
 /// Match `pat_segs` against `path_segs` exactly.
 fn match_exact_segments(pat_segs: &[SegmentMatcher], path_segs: &[&str]) -> bool {
+    // A single-name rule such as `*.so` compiles to `**/name`, which only depends on the last segment.
+    if let [SegmentMatcher::GlobStar, name] = pat_segs {
+        if !matches!(
+            name,
+            SegmentMatcher::GlobStar | SegmentMatcher::DoubleStarBackslash
+        ) {
+            return path_segs.last().is_some_and(|last| name.matches(last));
+        }
+    }
     match_segs_rec(pat_segs, path_segs)
 }
 
@@ -531,17 +599,28 @@ impl GitIgnoreEngine {
         }
         path_segs.push(&trimmed[start..]);
 
+        // Patterns are stored last-first. The last pattern matching the path itself wins; only if
+        // there is none does the last pattern matching one of its directories decide.
+        let mut by_directory = (None, None);
         for &(idx, ref pat) in &self.patterns {
             let Some(inc) = pat.include else {
                 continue;
             };
-            let outcome = pat.match_segments(&path_segs, has_trailing_slash);
-            if outcome.is_self || outcome.is_ancestor {
-                return (Some(inc), Some(idx));
+            // Once a directory match is held, only a match on the path itself can replace it.
+            if by_directory.0.is_some() {
+                if pat.matches_path(&path_segs, has_trailing_slash) {
+                    return (Some(inc), Some(idx));
+                }
+                continue;
+            }
+            match pat.rank(&path_segs, has_trailing_slash) {
+                Some(MatchRank::Path) => return (Some(inc), Some(idx)),
+                Some(MatchRank::Directory) => by_directory = (Some(inc), Some(idx)),
+                None => {}
             }
         }
 
-        (None, None)
+        by_directory
     }
 }
 
