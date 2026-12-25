@@ -11,7 +11,7 @@ from .pathspec import PathSpec
 from .pattern import Pattern, RegexPattern
 from .util import RecursivePathError, iter_tree, lookup_pattern, match_files
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 __author__ = "gateway12"
 __license__ = "MIT"
 

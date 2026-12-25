@@ -5,7 +5,7 @@
 [![Python Versions](https://img.shields.io/pypi/pyversions/ppathspec.svg)](https://pypi.org/project/ppathspec/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/gatewaytofredom/ppathspec/blob/main/LICENSE)
 
-Fast gitignore-style file path pattern matching for Python — a drop-in replacement for `pathspec` that is **6–11x faster** at compiling `.gitignore` rules and matching thousands of file paths.
+Fast gitignore-style file path pattern matching for Python — a drop-in replacement for `pathspec` that is **7–14x faster** at compiling `.gitignore` rules and matching thousands of file paths.
 
 ## Install
 
@@ -27,13 +27,19 @@ list(spec.match_files(["src/main.py", "build/out.o", "build/keep.txt"]))  # ["bu
 
 ## Performance
 
-Benchmarked against `pathspec` v1.1.1 on a 31-rule `.gitignore` and 2,000 file paths:
+Version 0.1.1 against `pathspec` 1.1.1, on a 31-rule `.gitignore` and 2,000 file paths (Python 3.12, median of 7 runs of `benchmarks/bench.py`):
 
-| Workload | `pathspec` (x86-64) | `ppathspec` (x86-64) | `ppathspec` (Apple M4) |
-|---|---:|---:|---:|
-| Compile 31 rules (x200) | 17.28 ms | **1.47 ms** (11.8x) | **1.38 ms** (9.4x) |
-| `match_file` (2,000 paths) | 12.02 ms | **1.57 ms** (7.7x) | **1.38 ms** (6.0x) |
-| `match_files` (2,000 paths) | 11.82 ms | **1.51 ms** (7.8x) | **1.27 ms** (6.8x) |
+| Workload | `pathspec` (x86-64) | `ppathspec` (x86-64, i5-12400) | `pathspec` (M4) | `ppathspec` (Apple M4) |
+|---|---:|---:|---:|---:|
+| Compile 31 rules (x200) | 21.04 ms | **1.53 ms** (13.8x) | 11.85 ms | **1.24 ms** (9.6x) |
+| `match_file` (2,000 paths) | 12.14 ms | **1.50 ms** (8.1x) | 7.59 ms | **1.05 ms** (7.2x) |
+| `match_files` (2,000 paths) | 11.83 ms | **1.41 ms** (8.4x) | 7.57 ms | **0.97 ms** (7.8x) |
+
+[BENCHMARKS.md](https://github.com/gatewaytofredom/ppathspec/blob/main/BENCHMARKS.md) has the figures for every version.
+
+## Differences from `pathspec`
+
+A pattern ending in `/**/`, such as `a/**/`, ignores the directories below `a` and what is in them, but not files directly in `a`, which is what git does. `pathspec` ignores those files too, and also matches `a/` itself.
 
 ## Under the hood
 
