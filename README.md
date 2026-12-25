@@ -44,7 +44,7 @@ A pattern ending in `/**/`, such as `a/**/`, ignores the directories below `a` a
 ## Under the hood
 
 - Written in Rust (PyO3) with zero external runtime dependencies and runtime SIMD dispatch (AVX2 / SSE2 / ARM64 NEON)
-- Compact `cp39-abi3` wheel (`gil_used = false`, free-threaded Python ready) with PEP 561 type stubs (`py.typed` + `__init__.pyi`)
+- Compact `cp39-abi3` wheel with PEP 561 type stubs (`py.typed` + `__init__.pyi`). The published wheels are for standard CPython; free-threaded Python 3.14t builds from source (`gil_used = false`), and 3.13t is not supported
 - Verified with Hypothesis differential fuzzing against `pathspec` and tested as a drop-in replacement in `black`, `yamllint`, and `hatchling`
 
 ## License
