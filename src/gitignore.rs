@@ -274,10 +274,12 @@ impl CompiledPattern {
                 ends_with_globstar,
             } => {
                 if !*is_dir_pattern && *ends_with_globstar {
-                    // Ends with `**` (not trailing slash): matches `prefix/<at least one segment>`.
-                    // Does not set `is_ancestor` via ps_d, only `is_self` if prefix matches a strict prefix.
+                    // Ends with `**` (not trailing slash): the regex is `^prefix/`, so it matches
+                    // anything below `prefix`, and `prefix` itself when written as a directory.
+                    // Does not set `is_ancestor` via ps_d, only `is_self`.
                     let prefix = &segments[..segments.len() - 1];
-                    let matched = match_prefix_for_trailing_globstar(prefix, path_segs);
+                    let matched =
+                        match_prefix_for_trailing_globstar(prefix, path_segs, has_trailing_slash);
                     return MatchOutcome {
                         is_ancestor: false,
                         is_self: matched,
@@ -293,7 +295,7 @@ impl CompiledPattern {
                             continue;
                         }
                         let matched = if *requires_dir_descendant {
-                            match_prefix_for_trailing_globstar(prefix, &path_segs[..k])
+                            match_prefix_for_trailing_globstar(prefix, &path_segs[..k], false)
                         } else {
                             match_exact_segments(prefix, &path_segs[..k])
                         };
@@ -331,18 +333,19 @@ impl CompiledPattern {
     }
 }
 
-/// Match `prefix` against a strict prefix of `segs` (consuming `1..segs.len()` segments),
-/// so at least 1 segment remains for the trailing `**`.
-fn match_prefix_for_trailing_globstar(prefix: &[SegmentMatcher], segs: &[&str]) -> bool {
-    if segs.len() < 2 {
-        return false;
-    }
-    for k in 1..segs.len() {
-        if match_exact_segments(prefix, &segs[..k]) {
-            return true;
-        }
-    }
-    false
+/// Match `prefix` against a leading part of `segs` that is followed by a `/`. That is a strict
+/// prefix, or all of `segs` when the path ends in a slash (`has_trailing_slash`).
+fn match_prefix_for_trailing_globstar(
+    prefix: &[SegmentMatcher],
+    segs: &[&str],
+    has_trailing_slash: bool,
+) -> bool {
+    let longest = if has_trailing_slash {
+        segs.len()
+    } else {
+        segs.len().saturating_sub(1)
+    };
+    (1..=longest).any(|k| match_exact_segments(prefix, &segs[..k]))
 }
 
 /// Match `pat_segs` against `path_segs` exactly.
